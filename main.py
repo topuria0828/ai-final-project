@@ -8,6 +8,7 @@
     이 코드는 어딘가 고장나 있습니다. 어디가 왜 고장났는지 찾는 것이
     13주차의 첫 번째 일입니다. 고치기 전에 「명세」부터 복원하세요.
 """
+import argparse
 import csv
 
 import config
@@ -95,7 +96,27 @@ def 분석하고_출력하기(남김, 설정):
         print("전체 평균: 분석할 행이 없습니다")
 
 
-def main():
+def 결과_내보내기(남김, 설정, 경로):
+    """분류별 요약과 전체 평균을 UTF-8 CSV 파일로 저장한다."""
+    분류별, 전체합 = 집계하기(남김)
+    with open(경로, "w", encoding="utf-8-sig", newline="") as 파일:
+        writer = csv.writer(파일)
+        writer.writerow(["분류", "합계", "건수", "최댓값", "평균", "단위"])
+        for 분류 in sorted(분류별, key=lambda k: -분류별[k]["합계"]):
+            writer.writerow([
+                분류,
+                분류별[분류]["합계"],
+                분류별[분류]["건수"],
+                분류별[분류]["최댓값"],
+                "",
+                설정["단위"],
+            ])
+
+        평균 = "%.1f" % (전체합 / len(남김)) if 남김 else ""
+        writer.writerow(["전체", 전체합, len(남김), "", 평균, 설정["단위"]])
+
+
+def main(내보내기_경로=None):
     설정 = config.설정()
     print("=== %s 분석 ===" % 설정["이름"])
 
@@ -109,7 +130,21 @@ def main():
         " · ".join("%s %d" % (k, v) for k, v in 버림.items())))
 
     분석하고_출력하기(남김, 설정)
+    if 내보내기_경로 is not None:
+        결과_내보내기(남김, 설정, 내보내기_경로)
+        print("CSV 저장: %s" % 내보내기_경로)
+
+
+def 명령행으로_실행하기():
+    parser = argparse.ArgumentParser(description="CSV 데이터를 분류별로 분석합니다.")
+    parser.add_argument(
+        "--export",
+        metavar="PATH",
+        help="분류별 요약과 전체 평균을 CSV 파일로 저장합니다.",
+    )
+    args = parser.parse_args()
+    main(args.export)
 
 
 if __name__ == "__main__":
-    main()
+    명령행으로_실행하기()

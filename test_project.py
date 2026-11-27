@@ -1,6 +1,9 @@
 import csv
 from collections import Counter
+import os
 from pathlib import Path
+import subprocess
+import sys
 
 import config
 import main
@@ -86,3 +89,70 @@ def test_analysis_output_contains_expected_sections(capsys):
     assert "[분류별 최댓값]" in output
     assert "750,180 원" in output
     assert "전체 평균: 30864.8 원" in output
+
+
+def test_export_csv_contains_category_summary_and_overall_average(tmp_path):
+    settings = config.설정()
+    rows = main.읽기(PROJECT_ROOT / settings["파일"])
+    kept, _ = main.정제(rows, settings)
+    output_file = tmp_path / "summary.csv"
+
+    main.결과_내보내기(kept, settings, output_file)
+
+    with output_file.open(encoding="utf-8-sig", newline="") as file:
+        exported = list(csv.DictReader(file))
+
+    assert exported[0] == {
+        "분류": "교통",
+        "합계": "750180",
+        "건수": "21",
+        "최댓값": "100000",
+        "평균": "",
+        "단위": "원",
+    }
+    assert exported[-1] == {
+        "분류": "전체",
+        "합계": "3086483",
+        "건수": "100",
+        "최댓값": "",
+        "평균": "30864.8",
+        "단위": "원",
+    }
+
+
+def test_export_csv_handles_no_valid_rows(tmp_path):
+    output_file = tmp_path / "empty.csv"
+
+    main.결과_내보내기([], {"단위": "원"}, output_file)
+
+    with output_file.open(encoding="utf-8-sig", newline="") as file:
+        exported = list(csv.DictReader(file))
+
+    assert exported == [{
+        "분류": "전체",
+        "합계": "0",
+        "건수": "0",
+        "최댓값": "",
+        "평균": "",
+        "단위": "원",
+    }]
+
+
+def test_cli_export_option_creates_output_file(tmp_path):
+    output_file = tmp_path / "cli-summary.csv"
+    environment = os.environ.copy()
+    environment["PYTHONUTF8"] = "1"
+    environment["PYTHONIOENCODING"] = "utf-8"
+
+    completed = subprocess.run(
+        [sys.executable, str(PROJECT_ROOT / "main.py"), "--export", str(output_file)],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=environment,
+        check=True,
+    )
+
+    assert output_file.exists()
+    assert "CSV 저장:" in completed.stdout
